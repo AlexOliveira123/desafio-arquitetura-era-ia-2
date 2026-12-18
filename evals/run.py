@@ -75,7 +75,8 @@ def http(method: str, url: str, body=None, headers: dict | None = None, timeout:
     except (urllib.error.URLError, OSError) as exc:
         raise EvaluatorError(f"{method} {url} inacessível: {exc}") from exc
     if status >= 500:
-        raise EvaluatorError(f"{method} {url} respondeu {status}: {raw[:200]!r}")
+        text = re.sub(r"<[^>]+>", " ", raw.decode(errors="replace"))
+        raise EvaluatorError(f"{method} {url} respondeu {status} ({' '.join(text.split())[:80]})")
     try:
         payload = json.loads(raw) if raw else None
     except ValueError:

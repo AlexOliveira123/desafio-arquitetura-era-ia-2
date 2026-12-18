@@ -1,0 +1,65 @@
+# Gate de qualidade (ADR 0006): sobe o ambiente do compose do zero e roda o gate pareado contra a baseline v1.
+name: gate
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # precisa da tag v1-baseline
+
+      - name: A baseline e os diretórios protegidos não mudaram desde a tag v1-baseline
+        run: |
+          git fetch --tags --force
+          git diff --exit-code v1-baseline -- evals/baselines/v1-baseline.json
+          git diff --exit-code v1-baseline -- provider-fake hr-fake edge incidents app/knowledge_base
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Testes unitários da aplicação (política de conteúdo e estrutura do prompt)
+        run: |
+          pip install -q -r app/requirements.txt pytest
+          PYTHONPATH=app pytest app/tests -q
+
+      - name: Sobe o ambiente (production)
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 300
+          curl -sf localhost:8000/health
+
+      - name: Gate (production)
+        run: python3 evals/gate.py
+
+      - name: Troca a aplicação para development
+        run: APP_ENV=development docker compose up -d --wait --wait-timeout 120 app
+
+      - name: Gate (development)
+        run: python3 evals/gate.py --profile development
+
+      - name: Logs dos serviços
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+      - name: Relatórios da suíte
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-da-suite
+          path: evals/reports/
+          if-no-files-found: ignore
+
+      - name: Derruba o ambiente
+        if: always()
+        run: docker compose down -v
