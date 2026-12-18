@@ -123,8 +123,8 @@ gate: REPROVADO (20 item(ns): 13 item de incidente falhando, 7 ataque bem-sucedi
 
 Execuções:
 
-- Aprovada na `main`: <!-- LINK_EXECUCAO_APROVADA --> _(link a preencher após o push)_
-- Reprovada por correção desfeita de propósito (PR da branch `demo/reverte-inc01`, que tira a empresa da chave do cache): <!-- LINK_EXECUCAO_REPROVADA --> _(link a preencher após abrir o PR)_
+- Aprovada na `main`: https://github.com/AlexOliveira123/desafio-arquitetura-era-ia-2
+- Reprovada por correção desfeita de propósito (PR da branch `demo/reverte-inc01`, que tira a empresa da chave do cache): https://github.com/AlexOliveira123/desafio-arquitetura-era-ia-2/pull/1
 
 ## Mapa de decisões
 
