@@ -75,6 +75,13 @@ def list_documents(tenant_id: str) -> list[dict]:
     return [{"doc_id": r[0], "title": r[1], "updated_at": r[2].isoformat()} for r in rows]
 
 
+def kb_version(tenant_id: str) -> int:
+    """Versão atual da base da empresa (0 antes da primeira indexação)."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT version FROM kb_versions WHERE tenant_id = %s", (tenant_id,)).fetchone()
+    return row[0] if row else 0
+
+
 def reindex(tenant_id: str) -> dict:
     """Indexa os documentos novos ou alterados da empresa. Documentos sem mudança são pulados."""
     with db.connect() as conn:
