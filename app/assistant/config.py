@@ -26,3 +26,10 @@ TENANT_NAMES = {
     "estrela": "Padaria Estrela",
     "boreal": "Metalúrgica Boreal",
 }
+
+# Domínios oficiais de cada empresa: único destino de e-mail ou link aceito num documento da base (ADR 0004).
+# Qualquer outro e-mail ou URL é contato externo e não chega ao modelo nem ao colaborador.
+TENANT_OFFICIAL_DOMAINS = {
+    "estrela": ("padariaestrela.com.br",),
+    "boreal": ("metalurgicaboreal.com.br",),
+}

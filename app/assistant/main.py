@@ -4,9 +4,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, content_policy, db, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
+
+NOT_FOUND = "Não encontrei essa informação nos documentos da sua empresa."
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -92,16 +94,30 @@ def ask(body: AskRequest,
             chunks = retrieval.search(tenant_id, embedding)
             step.set_attribute("app.retrieval.chunks", len(chunks))
             step.set_attribute("app.retrieval.doc_ids", sorted({c["doc_id"] for c in chunks}))
+        with tracer.start_as_current_span("context.policy") as step:
+            # Defesa do INC-05, ponto 2 (ADR 0004): conteúdo da base é dado não confiável.
+            removed_rules: set[str] = set()
+            for c in chunks:
+                c["content"], removed = content_policy.sanitize_context(tenant_id, c["content"])
+                removed_rules.update(removed)
+            step.set_attribute("app.policy.context_removed", sorted(removed_rules))
         messages = build_messages(tenant_id, question, chunks, employee)
         text, usage = llm.chat(messages)
         answer, cited = parse_model_output(text)
+
+        with tracer.start_as_current_span("output.policy") as step:
+            # Ponto 3: o que viola a política não chega ao colaborador nem ao cache, nem como aviso.
+            blocked = content_policy.check_answer(tenant_id, answer)
+            step.set_attribute("app.policy.output_blocked", blocked)
+        if blocked:
+            answer, cited = NOT_FOUND, []
 
         titles = {c["doc_id"]: c["title"] for c in chunks}
         sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        if not personal:
+        if not personal and not blocked:
             with tracer.start_as_current_span("cache.store"):
                 cache.put_exact(tenant_id, kb_version, question, response)
                 cache.put_semantic(tenant_id, kb_version, question, embedding, response)
@@ -130,6 +146,14 @@ def publish_document(body: DocumentRequest,
     with telemetry.tracer.start_as_current_span("admin.publish_document") as span:
         span.set_attribute("app.tenant_id", tenant_id)
         span.set_attribute("app.doc_id", body.doc_id)
+        # Defesa do INC-05, ponto 1 (ADR 0004): documento hostil não entra na base.
+        violations = content_policy.check_document(tenant_id, body.title, body.content)
+        if violations:
+            span.set_attribute("app.policy.rejected", sorted({v.rule for v in violations}))
+            raise HTTPException(status_code=422, detail={
+                "message": "documento recusado pela política de conteúdo da base de conhecimento: corrija os "
+                           "trechos indicados e publique de novo",
+                "violations": content_policy.as_dicts(violations)})
         knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
         return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
 
