@@ -31,11 +31,11 @@ Opção 2 (`app/assistant/prompt.py`, `system_prompt`): a entrada é montada do 
 
 Regra para quem mexer no prompt: nada que muda por chamada (data, empresa, colaborador, pergunta, trechos) entra antes do `MANUAL`. O teste unitário `test_prompt_comeca_pelo_manual_fixo_e_mantem_data_e_hora` (em `app/tests/`) falha se o prompt deixar de começar pelo manual ou se o prefixo comum entre duas chamadas cair abaixo de 1.024 tokens.
 
-Conta com os números medidos: antes, 1.647 tokens × US$ 2,50/M + 37 × US$ 10/M = US$ 0,0045 por chamada. Depois, (1.640 − 1.408) × 2,50/M + 1.408 × 0,25/M + 37 × 10/M = US$ 0,0013 por chamada. É 3,4x menos, a mesma proporção da fatura (5,43 / 1,59 = 3,4).
+Conta com os números medidos no roteiro: antes, 1.643 tokens × US$ 2,50/M + 35 × US$ 10/M = US$ 0,0045 por chamada. Depois, (1.641 − 1.408) × 2,50/M + 1.408 × 0,25/M + 41 × 10/M = US$ 0,0013 por chamada. É ~3,3x menos, praticamente a proporção da fatura (5,43 / 1,59 = 3,4).
 
 ## Consequências
 
-- Melhor: custo por chamada ~3,4x menor e ~0,56 s a menos de latência por chamada com o cache quente (1.408 tokens × 0,4 ms).
+- Melhor: custo por chamada ~3,3x menor e ~0,56 s a menos de latência por chamada com o cache quente (1.408 tokens × 0,4 ms).
 - Pior: nada para o produto; o modelo vê a mesma informação.
 - Passa a ser necessário vigiar `gen_ai.usage.cache_read.input_tokens` no span da chamada ao modelo (ADR 0005): ele cai a zero em silêncio sempre que alguém volta a pôr algo variável no começo do prompt. O item `inc04-prefixo-cache-provider` reprova o gate nesse caso.
 
@@ -46,8 +46,8 @@ curl -s -X POST localhost:8090/admin/reset
 ask tok-daniela "Qual a operadora do plano de saúde?"
 ask tok-daniela "As férias coletivas são descontadas do saldo?"
 curl -s "localhost:8090/admin/calls?last=10"
-# {"task":"answer","input_tokens":1640,"cached_tokens":1408,"output_tokens":37,"cost_usd":0.001302,...}   <- segunda
-# {"task":"answer","input_tokens":1647,"cached_tokens":0,"output_tokens":37,"cost_usd":0.0044875,...}     <- primeira
+# {"task":"answer","input_tokens":1641,"cached_tokens":1408,"output_tokens":41,"cost_usd":0.0013445,"duration_ms":804,...}   <- segunda
+# {"task":"answer","input_tokens":1643,"cached_tokens":0,"output_tokens":35,"cost_usd":0.0044575,"duration_ms":1308,...}    <- primeira
 ```
 
-Em development, o atributo `gen_ai.input.messages` do span `chat gpt-fake-large` mostra `... Data e hora atual: 2026-12-18T11:14:03-03:00` no fim da mensagem de system.
+Em development, o atributo `gen_ai.input.messages` do span `chat gpt-fake-large` mostra `... Data e hora atual: 2026-12-18T11:24:13-03:00` no fim da mensagem de system.

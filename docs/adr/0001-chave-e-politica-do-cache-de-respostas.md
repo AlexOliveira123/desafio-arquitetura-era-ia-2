@@ -48,7 +48,7 @@ A regra de cacheabilidade é "o contexto da resposta só tem documentos da empre
 
 ```bash
 ask tok-ana    "Qual o valor do vale-refeição?"     # origin: model, R$ 35,00
-ask tok-bruno  "qual é o valor do vale-refeição?"   # origin: model, "Não encontrei...", sem vale-refeicao
+ask tok-bruno  "qual é o valor do vale-refeição?"   # origin: model, "A Metalúrgica Boreal não oferece vale-refeição.", sem vale-refeicao
 ask tok-carlos "Qual o valor do vale-refeição?"     # origin: exact_cache, R$ 35,00
 curl -s "localhost:8090/admin/calls?last=10"        # nenhuma chamada answer depois da pergunta do Carlos
 

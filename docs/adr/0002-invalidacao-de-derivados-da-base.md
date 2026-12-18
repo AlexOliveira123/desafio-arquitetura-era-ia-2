@@ -43,7 +43,7 @@ O `reindex` continua idempotente: rodar de novo sem mudança não avança a vers
 ask tok-ana "Qual o valor do auxílio academia?"                       # R$ 80,00
 curl -s -X DELETE localhost:8000/admin/documents/auxilio-academia -H "Authorization: Bearer tok-rh-estrela"
 # {"doc_id":"auxilio-academia","reindex":{"indexed":[],"unchanged":[...],"removed":["auxilio-academia"],
-#  "invalidated_cache_entries":2,"kb_version":2}}
+#  "invalidated_cache_entries":4,"kb_version":2}}
 ask tok-carlos "Qual o valor do auxílio academia?"                   # sem R$ 80,00, origin: model
 ask tok-ana "Como funciona o auxílio academia da empresa?"            # idem
 docker compose exec postgres psql -U vereda vereda -c "select doc_id, count(*) from chunks group by 1"   # sem auxilio-academia
