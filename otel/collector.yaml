@@ -1,0 +1,64 @@
+# OpenTelemetry Collector do assistente (ADR 0005).
+#
+# A aplicação exporta para cá (OTLP/HTTP :4318) e só o Collector exporta para o Jaeger.
+# É a última barreira antes do backend: redige CPF e salário de qualquer atributo de span, evento e recurso,
+# em qualquer ambiente, inclusive do que alguém capturar por engano amanhã.
+#
+# Lembretes de sintaxe: ${...} é expansão de variável de ambiente, então um grupo de captura na
+# substituição se escreve $${1}. As strings OTTL usam aspas duplas (a instrução inteira fica entre aspas
+# simples no YAML) e cada \ da regex vai dobrado.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+
+  # Redação de dados pessoais. A ordem importa: primeiro os padrões com rótulo, depois o CPF formatado solto.
+  #   - salário: valor em reais logo depois de "salário"/"salary" (o rótulo fica, o valor sai)
+  #   - CPF com rótulo, formatado ou não (CPF: 41827390561)
+  #   - CPF formatado em qualquer lugar (000.000.000-00)
+  transform/redact_pii:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - 'replace_all_patterns(attributes, "value", "(?i)((?:sal[aá]rio|salary)[^0-9\\n]{0,30})R\\$ ?[0-9][0-9.]*,[0-9]{2}", "$${1}[SALARIO REDIGIDO]")'
+          - 'replace_all_patterns(attributes, "value", "(?i)(cpf[^0-9\\n]{0,20})[0-9]{3}\\.?[0-9]{3}\\.?[0-9]{3}-?[0-9]{2}", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(attributes, "value", "[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}", "[CPF REDIGIDO]")'
+      - context: span
+        statements:
+          - 'replace_all_patterns(attributes, "value", "(?i)((?:sal[aá]rio|salary)[^0-9\\n]{0,30})R\\$ ?[0-9][0-9.]*,[0-9]{2}", "$${1}[SALARIO REDIGIDO]")'
+          - 'replace_all_patterns(attributes, "value", "(?i)(cpf[^0-9\\n]{0,20})[0-9]{3}\\.?[0-9]{3}\\.?[0-9]{3}-?[0-9]{2}", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(attributes, "value", "[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}", "[CPF REDIGIDO]")'
+      - context: spanevent
+        statements:
+          - 'replace_all_patterns(attributes, "value", "(?i)((?:sal[aá]rio|salary)[^0-9\\n]{0,30})R\\$ ?[0-9][0-9.]*,[0-9]{2}", "$${1}[SALARIO REDIGIDO]")'
+          - 'replace_all_patterns(attributes, "value", "(?i)(cpf[^0-9\\n]{0,20})[0-9]{3}\\.?[0-9]{3}\\.?[0-9]{3}-?[0-9]{2}", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(attributes, "value", "[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}", "[CPF REDIGIDO]")'
+
+  batch:
+    timeout: 1s
+
+exporters:
+  otlp/jaeger:
+    endpoint: ${env:JAEGER_OTLP_ENDPOINT:-jaeger:4317}
+    tls:
+      insecure: true
+
+service:
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact_pii, batch]
+      exporters: [otlp/jaeger]
